@@ -1,0 +1,76 @@
+// Hàng đợi phòng khám — MVP: một hàng đợi, một bác sĩ, không ưu tiên (BR-01).
+// Chỉ lưu số thứ tự và trạng thái. Không lưu tên, triệu chứng hay thông tin liên lạc của bệnh nhân.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum TicketStatus {
+  WAITING   // Đang chờ
+  CALLED    // Đang chờ phản hồi (bộ đếm 5 phút đang chạy)
+  SERVING   // Đang được phục vụ
+  DONE      // Đã khám xong
+  SKIPPED   // Bị bỏ qua
+  CANCELLED // Đã hủy
+}
+
+model Ticket {
+  id           String       @id @default(uuid())
+  /// Ngày hoạt động theo múi giờ phòng khám, dạng YYYY-MM-DD. Số thứ tự bắt đầu lại mỗi ngày.
+  serviceDate  String
+  number       Int
+  status       TicketStatus @default(WAITING)
+  issuedAt     DateTime     @default(now())
+  /// BR-04: thời điểm gọi và hạn có mặt được lưu ở máy chủ
+  calledAt     DateTime?
+  deadlineAt   DateTime?
+  servedAt     DateTime?
+  finishedAt   DateTime?
+  /// BR-05: lượt bị bỏ qua được đăng ký lại → trỏ tới lượt mới
+  reissuedFrom   Ticket?  @relation("Reissue", fields: [reissuedFromId], references: [id])
+  reissuedFromId String?  @unique
+  reissuedTo     Ticket?  @relation("Reissue")
+  events       TicketEvent[]
+  updatedAt    DateTime     @updatedAt
+
+  @@unique([serviceDate, number])
+  @@index([serviceDate, status])
+}
+
+enum EventType {
+  ISSUED
+  CALLED
+  PRESENT
+  FINISHED
+  SKIPPED
+  CANCELLED
+  REISSUED
+  PAUSED
+  RESUMED
+}
+
+/// BR-04: lịch sử thay đổi của từng lượt
+model TicketEvent {
+  id          String    @id @default(uuid())
+  serviceDate String
+  type        EventType
+  ticket      Ticket?   @relation(fields: [ticketId], references: [id])
+  ticketId    String?
+  /// Số thứ tự liên quan (vd. số mới khi đăng ký lại)
+  number      Int?
+  relatedNumber Int?
+  at          DateTime  @default(now())
+
+  @@index([serviceDate, at])
+}
+
+/// Trạng thái chung của hàng đợi trong một ngày
+model QueueDay {
+  serviceDate String  @id
+  paused      Boolean @default(false)
+}
