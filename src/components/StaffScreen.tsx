@@ -7,6 +7,7 @@ import { useLang } from "@/lib/i18n";
 import { hm, mmss, p3, useLiveJson, useServerNow } from "@/lib/live";
 import type { StaffSnapshot } from "@/server/queue-service";
 import { Header } from "./Header";
+import { ticketHref } from "./PatientScreen";
 
 const ST_COLOR: Record<Status, string> = {
   WAITING: "var(--cyan)",
@@ -18,8 +19,8 @@ const ST_COLOR: Record<Status, string> = {
 };
 
 type Body =
-  | { action: "callNext" | "present" | "finish" | "issue" }
-  | { action: "skip" | "cancel" | "reissue"; number: number }
+  | { action: "callNext" | "issue" }
+  | { action: "present" | "finish" | "skip" | "cancel" | "reissue"; number: number }
   | { action: "pause"; paused: boolean };
 
 type Msg = { kind: "ok" | "err"; text: string } | null;
@@ -90,7 +91,7 @@ export function StaffScreen() {
                   <div className="note">{S.servingNote}</div>
                 </div>
                 <div className="row">
-                  <button className="pill" type="button" disabled={busy} onClick={() => act({ action: "finish" })}>
+                  <button className="pill" type="button" disabled={busy} onClick={() => act({ action: "finish", number: cur.number })}>
                     {S.finish}
                   </button>
                 </div>
@@ -110,7 +111,7 @@ export function StaffScreen() {
                   </p>
                 )}
                 <div className="row">
-                  <button className="pill" type="button" disabled={busy} onClick={() => act({ action: "present" })}>
+                  <button className="pill" type="button" disabled={busy} onClick={() => act({ action: "present", number: cur.number })}>
                     {S.present}
                   </button>
                   <button
@@ -186,7 +187,7 @@ export function StaffScreen() {
                   {tickets.map((x) => (
                     <tr key={x.number}>
                       <td className="n" data-l={S.cNo}>
-                        <Link href={`/so/${x.number}`} target="_blank" title={S.printLink}>
+                        <Link href={ticketHref(x.number, data?.serviceDate ?? "")} target="_blank" title={S.printLink}>
                           {p3(x.number)}
                         </Link>
                         {x.reissuedFrom && <span className="note"> {S.from(p3(x.reissuedFrom))}</span>}

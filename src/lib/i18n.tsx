@@ -37,10 +37,11 @@ const vi = {
   emer: "Khó thở, đau ngực, chảy máu nhiều: gọi 115 hoặc báo ngay lễ tân, không cần chờ số.",
   foot: "Chỉ hiện số thứ tự — không lưu tên hay thông tin bệnh nhân.",
   errEmpty: "Hãy nhập số trên phiếu.",
-  errNotFound: "Không tìm thấy số này trong hôm nay. Hãy kiểm tra lại phiếu.",
+  errNotFound: "Không tìm thấy phiếu này. Hãy kiểm tra lại số trên phiếu.",
   errNetwork: "Không kết nối được máy chủ. Đang thử lại…",
+  errServer: "Máy chủ đang gặp lỗi. Hãy thử lại sau ít phút hoặc hỏi lễ tân.",
   loading: "Đang tải…",
-  calledLate: "ngay bây giờ",
+  pausedNote: "Hàng đợi đang tạm dừng nên thời gian chờ có thể lâu hơn dự kiến. Trang sẽ tự cập nhật khi hàng đợi chạy lại.",
   noVoice: "Máy của bạn chưa có giọng đọc cho ngôn ngữ này.",
   voiceOff: "Không phát được âm thanh trên máy này.",
   sayNo: (n: string) => `Số của bạn là ${n}. `,
@@ -53,6 +54,7 @@ const vi = {
     DONE: "Đã khám xong",
     SKIPPED: "Bị bỏ qua",
     CANCELLED: "Đã hủy",
+    EXPIRED: "Hết hạn",
   } satisfies Record<PatientView, string>,
   head: {
     WAIT: (a: number, m: number): Two => [`${a} người`, `~${m} phút`],
@@ -63,18 +65,22 @@ const vi = {
     DONE: (): Two => ["Đã khám", "xong"],
     SKIPPED: (): Two => ["Lượt đã", "bị bỏ qua"],
     CANCELLED: (): Two => ["Lượt đã", "bị hủy"],
+    EXPIRED: (): Two => ["Phiếu đã", "hết hạn"],
   },
   lead: {
-    WAIT: (a: number, _m: number, back: string) =>
-      `Còn ${a} người trước bạn. Bạn có thể đi đâu đó, không cần ngồi chờ. Hãy có mặt trước ${back}.`,
+    WAIT: (a: number, _m: number, at: string) =>
+      `Còn ${a} người trước bạn, dự kiến đến lượt khoảng ${at}. Bạn có thể đi đâu đó, không cần ngồi chờ — hãy quay lại trước giờ đó.`,
     SOON: (a: number, m: number) => `Còn ${a} người trước bạn, khoảng ${m} phút. Hãy quay lại phòng khám ngay.`,
     TURN: () => "Không còn ai trước bạn. Hãy ở gần quầy, lễ tân sắp gọi số của bạn.",
     CALLED: (_a: number, _m: number, left: string) =>
-      `Số của bạn đang được gọi. Hãy đến quầy trong ${left}, nếu không lượt có thể bị bỏ qua.`,
+      left
+        ? `Số của bạn đang được gọi. Hãy đến quầy trong ${left}, nếu không lượt có thể bị bỏ qua.`
+        : "Số của bạn đã được gọi. Hãy đến quầy ngay, nếu không lượt có thể bị bỏ qua.",
     SERVING: () => "Bác sĩ đang khám cho bạn.",
     DONE: () => "Cảm ơn bạn. Chúc bạn mau khoẻ.",
     SKIPPED: () => "Bạn không có mặt khi được gọi. Hãy báo lễ tân để lấy số mới — số mới sẽ xếp cuối hàng.",
     CANCELLED: () => "Lượt này đã bị hủy. Hãy liên hệ lễ tân nếu bạn vẫn muốn khám.",
+    EXPIRED: () => "Phiếu này thuộc một ngày đã qua và không còn hiệu lực. Nếu cần khám, hãy lấy số mới ở quầy lễ tân.",
   },
   staff: {
     title: "Màn hình lễ tân",
@@ -128,6 +134,7 @@ const vi = {
       ALREADY_REISSUED: "Lượt này đã được đăng ký lại.",
       BAD_REQUEST: "Yêu cầu không hợp lệ.",
       NETWORK: "Không kết nối được máy chủ.",
+      FULL: "Đã cấp hết số thứ tự cho hôm nay.",
     },
     log: {
       ISSUED: (n: string) => `Cấp số mới ${n}`,
@@ -144,6 +151,8 @@ const vi = {
 };
 
 export type Dict = typeof vi;
+
+const peopleBefore = (a: number) => `${a} ${a === 1 ? "person" : "people"} before you`;
 
 const en: Dict = {
   clinicSub: "Community clinic",
@@ -176,10 +185,11 @@ const en: Dict = {
   emer: "Trouble breathing, chest pain or heavy bleeding: call 115 or tell reception now, no ticket needed.",
   foot: "Shows ticket numbers only — stores no names or patient details.",
   errEmpty: "Please type the number on your ticket.",
-  errNotFound: "This number was not found today. Please check your ticket.",
+  errNotFound: "This ticket was not found. Please check the number on your ticket.",
   errNetwork: "Cannot reach the server. Retrying…",
+  errServer: "The server has a problem. Please try again in a few minutes or ask reception.",
   loading: "Loading…",
-  calledLate: "right now",
+  pausedNote: "The queue is paused, so your wait may be longer than estimated. This page updates by itself when the queue resumes.",
   noVoice: "Your phone has no voice for this language yet.",
   voiceOff: "Sound could not play on this device.",
   sayNo: (n) => `Your number is ${n}. `,
@@ -192,6 +202,7 @@ const en: Dict = {
     DONE: "Finished",
     SKIPPED: "Skipped",
     CANCELLED: "Cancelled",
+    EXPIRED: "Expired",
   },
   head: {
     WAIT: (a, m) => [`${a} ahead`, `~${m} min`],
@@ -202,18 +213,22 @@ const en: Dict = {
     DONE: () => ["All", "done"],
     SKIPPED: () => ["Turn", "skipped"],
     CANCELLED: () => ["Turn", "cancelled"],
+    EXPIRED: () => ["Ticket", "expired"],
   },
   lead: {
-    WAIT: (a, _m, back) =>
-      `${a} people before you. You can step out — no need to sit and wait. Please be back by ${back}.`,
-    SOON: (a, m) => `${a} people before you, about ${m} minutes. Please come back to the clinic now.`,
+    WAIT: (a, _m, at) =>
+      `${peopleBefore(a)}, expected turn around ${at}. You can step out — no need to sit and wait — just be back before then.`,
+    SOON: (a, m) => `${peopleBefore(a)}, about ${m} minutes. Please come back to the clinic now.`,
     TURN: () => "No one is before you. Stay near the desk — reception will call your number soon.",
     CALLED: (_a, _m, left) =>
-      `Your number is being called. Please come to the desk within ${left} or your turn may be skipped.`,
+      left
+        ? `Your number is being called. Please come to the desk within ${left} or your turn may be skipped.`
+        : "Your number has been called. Please come to the desk now or your turn may be skipped.",
     SERVING: () => "The doctor is seeing you now.",
     DONE: () => "Thank you. Get well soon.",
     SKIPPED: () => "You were not here when called. Please ask reception for a new number — it goes to the end of the queue.",
     CANCELLED: () => "This turn was cancelled. Please contact reception if you still need to be seen.",
+    EXPIRED: () => "This ticket is from a past day and is no longer valid. If you need to be seen, please get a new number at reception.",
   },
   staff: {
     title: "Reception screen",
@@ -266,6 +281,7 @@ const en: Dict = {
       ALREADY_REISSUED: "This ticket was already re-registered.",
       BAD_REQUEST: "Invalid request.",
       NETWORK: "Cannot reach the server.",
+      FULL: "All ticket numbers for today have been issued.",
     },
     log: {
       ISSUED: (n) => `Issued new number ${n}`,

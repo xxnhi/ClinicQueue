@@ -1,15 +1,15 @@
 import type { Metadata, Viewport } from "next";
-import { Be_Vietnam_Pro } from "next/font/google";
+import { Mona_Sans } from "next/font/google";
 import { LangProvider } from "@/lib/i18n";
 import { ThemeProvider } from "@/lib/theme";
 import { Lines } from "@/components/Decor";
 import "./globals.css";
 
-const font = Be_Vietnam_Pro({
+// Mona Sans là variable font (wght 200–900), có subset tiếng Việt
+const font = Mona_Sans({
   subsets: ["latin", "vietnamese"],
-  weight: ["400", "500", "700", "800", "900"],
   style: ["normal", "italic"],
-  variable: "--font-vn",
+  variable: "--font-sans",
 });
 
 export const metadata: Metadata = {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  MAX_TICKET_NUMBER,
   canSkip,
   canTransition,
   countAhead,
@@ -91,6 +92,27 @@ describe("US-15/16 — bộ đếm 5 phút và xác nhận bỏ qua", () => {
     expect(canTransition("WAITING", "SKIPPED")).toBe(false);
     expect(canTransition("CALLED", "SERVING")).toBe(true);
     expect(canTransition("SERVING", "DONE")).toBe(true);
+  });
+});
+
+describe("mã QR của ngày cũ", () => {
+  it("lượt chưa xong của ngày đã qua → Hết hạn, không hiện thời gian chờ", () => {
+    expect(patientView("WAITING", 3, true)).toBe("EXPIRED");
+    expect(patientView("CALLED", 0, true)).toBe("EXPIRED");
+    expect(patientView("SERVING", 0, true)).toBe("EXPIRED");
+  });
+  it("lượt đã kết thúc của ngày cũ vẫn hiện đúng trạng thái cuối", () => {
+    expect(patientView("DONE", 0, true)).toBe("DONE");
+    expect(patientView("SKIPPED", 0, true)).toBe("SKIPPED");
+  });
+  it("lượt hôm nay không bị ảnh hưởng", () => {
+    expect(patientView("WAITING", 3, false)).toBe("WAIT");
+  });
+});
+
+describe("giới hạn số thứ tự", () => {
+  it("dùng một giới hạn chung, đủ lớn cho một ngày", () => {
+    expect(MAX_TICKET_NUMBER).toBeGreaterThanOrEqual(999);
   });
 });
 
