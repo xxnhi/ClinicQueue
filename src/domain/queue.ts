@@ -5,6 +5,8 @@
 
 export const AVG_EXAM_MINUTES = 5; // BR-02: thời gian khám trung bình, một bác sĩ
 export const RESPONSE_WINDOW_MS = 5 * 60_000; // BR-04: 5 phút chờ bệnh nhân có mặt
+/** Số thứ tự lớn nhất trong một ngày. Dùng chung cho cấp số, API và ô nhập số. */
+export const MAX_TICKET_NUMBER = 9999;
 
 export type Status = "WAITING" | "CALLED" | "SERVING" | "DONE" | "SKIPPED" | "CANCELLED";
 
@@ -70,9 +72,15 @@ export type PatientView =
   | "SERVING"
   | "DONE"
   | "SKIPPED"
-  | "CANCELLED";
+  | "CANCELLED"
+  | "EXPIRED";
 
-export function patientView(status: Status, ahead: number): PatientView {
+/**
+ * @param isPastDay lượt thuộc một ngày đã qua (vd. mở lại mã QR cũ). Lượt chưa xong của ngày cũ
+ *                  không còn hiệu lực, nên hiện "Hết hạn" thay vì số người phía trước.
+ */
+export function patientView(status: Status, ahead: number, isPastDay = false): PatientView {
+  if (isPastDay && ACTIVE.includes(status)) return "EXPIRED";
   if (status !== "WAITING") return status;
   if (ahead === 0) return "TURN";
   return ahead <= 2 ? "SOON" : "WAIT";

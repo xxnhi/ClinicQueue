@@ -156,6 +156,7 @@ header.top { position: relative; z-index: 2; padding: 26px 0 0; }
 .lead::before { content: ""; flex: none; width: 70px; height: 4px; background: var(--strong); margin-top: 16px; }
 .lead p { margin: 0; font-size: clamp(18px, 2vw, 21px); letter-spacing: .02em; color: var(--soft); max-width: 36ch; }
 .est { margin: 10px 0 0 92px; font-size: 15px; color: var(--mute); }
+.paused-note { margin: 14px 0 0; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--soon); color: var(--soon); font-weight: 700; font-size: 16px; max-width: 46ch; }
 .acts { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
 .speak-note { margin: 12px 0 0; color: var(--soon); font-size: 15px; }
 form.find { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; max-width: 460px; }

@@ -1,8 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
-import type { PatientView } from "@/domain/queue";
+import { useEffect, useState, type FormEvent } from "react";
+import { MAX_TICKET_NUMBER, type PatientView } from "@/domain/queue";
 import { useLang } from "@/lib/i18n";
 import { hm, mmss, p3, useLiveJson, useServerNow } from "@/lib/live";
 import type { PublicSnapshot, TicketView } from "@/server/queue-service";
@@ -19,12 +19,21 @@ const COLOR: Record<PatientView, string> = {
   DONE: "var(--mute)",
   SKIPPED: "var(--mute)",
   CANCELLED: "var(--mute)",
+  EXPIRED: "var(--mute)",
 };
 
-export function PatientScreen({ number }: { number?: number }) {
+const ENDED: readonly PatientView[] = ["DONE", "SKIPPED", "CANCELLED", "EXPIRED"];
+const MAX_DIGITS = String(MAX_TICKET_NUMBER).length;
+
+/** Link của phiếu luôn kèm ngày, vì số thứ tự bắt đầu lại mỗi ngày. Mã QR in trên phiếu dùng link này. */
+export const ticketHref = (number: number, serviceDate: string) => `/so/${number}?ngay=${serviceDate}`;
+
+export function PatientScreen({ number, date }: { number?: number; date?: string }) {
   const { t } = useLang();
   const snap = useLiveJson<PublicSnapshot>("/api/queue");
-  const ticket = useLiveJson<TicketView>(number ? `/api/tickets/${number}` : null);
+  const ticket = useLiveJson<TicketView>(
+    number ? `/api/tickets/${number}${date ? `?date=${date}` : ""}` : null,
+  );
 
   return (
     <>
@@ -41,7 +50,7 @@ export function PatientScreen({ number }: { number?: number }) {
             <span className="tick" />
           </div>
           {number ? (
-            <TicketPanel number={number} data={ticket.data} status={ticket.status} />
+            <TicketPanel number={number} hasDate={!!date} data={ticket.data} status={ticket.status} />
           ) : (
             <Lookup />
           )}
@@ -62,11 +71,14 @@ function Lookup() {
   async function submit(e: FormEvent) {
     e.preventDefault();
     const v = value.trim();
-    if (!/^\d{1,3}$/.test(v) || Number(v) === 0) return setErr(t.errEmpty);
+    const n = Number(v);
+    if (!/^\d+$/.test(v) || n < 1 || n > MAX_TICKET_NUMBER) return setErr(t.errEmpty);
     try {
-      const res = await fetch(`/api/tickets/${Number(v)}`, { cache: "no-store" });
-      if (!res.ok) return setErr(t.errNotFound);
-      router.push(`/so/${Number(v)}`);
+      const res = await fetch(`/api/tickets/${n}`, { cache: "no-store" });
+      if (res.status === 404 || res.status === 400) return setErr(t.errNotFound);
+      if (!res.ok) return setErr(t.errServer);
+      const view = (await res.json()) as TicketView;
+      router.push(ticketHref(n, view.serviceDate));
     } catch {
       setErr(t.errNetwork);
     }
@@ -96,7 +108,7 @@ function Lookup() {
             onChange={(e) => setValue(e.target.value)}
             inputMode="numeric"
             pattern="[0-9]*"
-            maxLength={3}
+            maxLength={MAX_DIGITS}
             autoComplete="off"
             placeholder="001"
             aria-label={t.numberLabel}
@@ -115,10 +127,12 @@ function Lookup() {
 
 function TicketPanel({
   number,
+  hasDate,
   data,
   status,
 }: {
   number: number;
+  hasDate: boolean;
   data: TicketView | null;
   status: number | null;
 }) {
@@ -127,19 +141,30 @@ function TicketPanel({
   const now = useServerNow(data?.serverNow);
   const [speakNote, setSpeakNote] = useState("");
 
+  // Link cũ không có ngày (/so/48): ghim ngày của phiếu vào địa chỉ, để lưu hay mở lại hôm sau vẫn đúng phiếu.
+  useEffect(() => {
+    if (!hasDate && data?.serviceDate) router.replace(ticketHref(number, data.serviceDate));
+  }, [hasDate, data?.serviceDate, number, router]);
+
   const notFound = status === 404 || status === 400;
+  const serverError = status !== null && status >= 500;
   const view = data?.view;
   const color = view ? COLOR[view] : "var(--line)";
   const left = data?.deadlineAt ? new Date(data.deadlineAt).getTime() - now : 0;
-  const leftText = left > 0 ? mmss(left) : t.calledLate;
-  const back = data ? hm(new Date(now + Math.max(0, data.waitMinutes - 10) * 60_000)) : "";
+  // Hết hạn 5 phút: không hiện đồng hồ nữa, câu chữ chuyển sang "hãy đến quầy ngay"
+  const leftText = left > 0 ? mmss(left) : "";
+  // Giờ dự kiến đến lượt = bây giờ + T (BR-02). Không trừ thêm khoảng đệm nào ngoài quy tắc.
+  const expectedAt = data ? hm(new Date(now + data.waitMinutes * 60_000)) : "";
   const [w, a] = view && data ? t.head[view](data.ahead, data.waitMinutes) : [t.loading, ""];
   const lead =
     view && data
-      ? t.lead[view](data.ahead, data.waitMinutes, view === "CALLED" ? leftText : back)
+      ? t.lead[view](data.ahead, data.waitMinutes, view === "CALLED" ? leftText : expectedAt)
       : notFound
         ? t.errNotFound
-        : "";
+        : serverError
+          ? t.errServer
+          : "";
+  const showPaused = !!data?.paused && (view === "WAIT" || view === "SOON" || view === "TURN");
 
   function speak() {
     setSpeakNote("");
@@ -164,7 +189,7 @@ function TicketPanel({
       <div className="holo">
         <div className="card">
           <span className="lbl">{t.yourNo}</span>
-          <div className={`num${view && ["DONE", "SKIPPED", "CANCELLED"].includes(view) ? " dim" : ""}`}>
+          <div className={`num${view && ENDED.includes(view) ? " dim" : ""}`}>
             {p3(number)}
           </div>
           {view && (
@@ -179,7 +204,7 @@ function TicketPanel({
       <div className="copy">
         <h1>
           <span className="dot" />
-          <span className="w">{notFound ? "—" : w}</span>
+          <span className="w">{notFound || serverError ? "—" : w}</span>
           <span className="a" style={view && view !== "WAIT" ? { color } : undefined}>
             {a}
           </span>
@@ -187,6 +212,11 @@ function TicketPanel({
         <div className="lead">
           <p>{lead}</p>
         </div>
+        {showPaused && (
+          <p className="paused-note" role="status">
+            {t.pausedNote}
+          </p>
+        )}
         {(view === "WAIT" || view === "SOON") && <p className="est">{t.est}</p>}
         <div className="acts">
           {view && (

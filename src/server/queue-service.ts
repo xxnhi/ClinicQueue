@@ -2,6 +2,7 @@ import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
 import {
   ACTIVE,
+  MAX_TICKET_NUMBER,
   RESPONSE_WINDOW_MS,
   canSkip,
   countAhead,
@@ -23,7 +24,8 @@ export type ActionError =
   | "NOT_FOUND"
   | "INVALID_STATE"
   | "TOO_EARLY"
-  | "ALREADY_REISSUED";
+  | "ALREADY_REISSUED"
+  | "FULL";
 
 export type ActionResult = { ok: true; number?: number } | { ok: false; error: ActionError };
 
@@ -54,6 +56,7 @@ const current = (tx: Tx, day: string) =>
 export function issueTicket(): Promise<ActionResult> {
   return withQueueLock(async (tx, day) => {
     const t = await createTicket(tx, day);
+    if (!t) return { ok: false, error: "FULL" };
     await tx.ticketEvent.create({
       data: { serviceDate: day, type: "ISSUED", ticketId: t.id, number: t.number },
     });
@@ -64,6 +67,7 @@ export function issueTicket(): Promise<ActionResult> {
 async function createTicket(tx: Tx, day: string, reissuedFromId?: string) {
   const last = await tx.ticket.aggregate({ where: { serviceDate: day }, _max: { number: true } });
   const number = (last._max.number ?? 0) + 1; // số mới luôn ở cuối hàng
+  if (number > MAX_TICKET_NUMBER) return null;
   return tx.ticket.create({ data: { serviceDate: day, number, reissuedFromId } });
 }
 
@@ -90,11 +94,15 @@ export function callNext(): Promise<ActionResult> {
   });
 }
 
-export function markPresent(): Promise<ActionResult> {
+/**
+ * Lễ tân phải gửi kèm số đang thấy trên màn hình. Nếu số đó không còn là lượt hiện tại
+ * (vd. màn hình cũ, người khác đã bỏ qua và gọi số tiếp), thao tác bị từ chối.
+ */
+export function markPresent(number: number): Promise<ActionResult> {
   return withQueueLock(async (tx, day, now) => {
     const t = await current(tx, day);
     if (!t) return { ok: false, error: "NOT_FOUND" };
-    if (t.status !== "CALLED") return { ok: false, error: "INVALID_STATE" };
+    if (t.number !== number || t.status !== "CALLED") return { ok: false, error: "INVALID_STATE" };
     await tx.ticket.update({ where: { id: t.id }, data: { status: "SERVING", servedAt: now } });
     await tx.ticketEvent.create({
       data: { serviceDate: day, type: "PRESENT", ticketId: t.id, number: t.number, at: now },
@@ -103,11 +111,11 @@ export function markPresent(): Promise<ActionResult> {
   });
 }
 
-export function finishCurrent(): Promise<ActionResult> {
+export function finishCurrent(number: number): Promise<ActionResult> {
   return withQueueLock(async (tx, day, now) => {
     const t = await current(tx, day);
     if (!t) return { ok: false, error: "NOT_FOUND" };
-    if (t.status !== "SERVING") return { ok: false, error: "INVALID_STATE" };
+    if (t.number !== number || t.status !== "SERVING") return { ok: false, error: "INVALID_STATE" };
     await tx.ticket.update({ where: { id: t.id }, data: { status: "DONE", finishedAt: now } });
     await tx.ticketEvent.create({
       data: { serviceDate: day, type: "FINISHED", ticketId: t.id, number: t.number, at: now },
@@ -210,19 +218,30 @@ export async function getPublicSnapshot() {
   };
 }
 
-export async function getTicketView(number: number) {
-  const day = today();
+/**
+ * @param date ngày hoạt động của phiếu (YYYY-MM-DD, có trong link QR). Bỏ trống = hôm nay.
+ * Số thứ tự bắt đầu lại mỗi ngày, nên phải tra theo cả ngày lẫn số.
+ */
+export async function getTicketView(number: number, date?: string) {
+  const todayStr = today();
+  const day = date ?? todayStr;
+  const isPastDay = day < todayStr;
   const tickets = await prisma.ticket.findMany({
     where: { serviceDate: day },
     select: { number: true, status: true, deadlineAt: true },
   });
   const t = tickets.find((x) => x.number === number);
   if (!t) return null;
-  const ahead = t.status === "WAITING" ? countAhead(tickets as { number: number; status: Status }[], number) : 0;
+  const ahead =
+    t.status === "WAITING" && !isPastDay
+      ? countAhead(tickets as { number: number; status: Status }[], number)
+      : 0;
   return {
     number: t.number,
+    serviceDate: day,
     status: t.status,
-    view: patientView(t.status as Status, ahead),
+    view: patientView(t.status as Status, ahead, isPastDay),
+    paused: !isPastDay && (await isPaused(prisma, day)),
     ahead,
     waitMinutes: estimateWaitMinutes(ahead),
     deadlineAt: t.status === "CALLED" ? (t.deadlineAt?.toISOString() ?? null) : null,

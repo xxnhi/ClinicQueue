@@ -39,6 +39,7 @@ const ICONS = {
   DONE: <><circle cx="12" cy="12" r="9" /><path d="m8 12 3 3 5-6" /></>,
   SKIPPED: <><circle cx="12" cy="12" r="9" /><path d="m9 9 6 6M15 9l-6 6" /></>,
   CANCELLED: <><circle cx="12" cy="12" r="9" /><path d="M6 18 18 6" /></>,
+  EXPIRED: <><rect x="4" y="5" width="16" height="15" rx="2" /><path d="M4 10h16M8 3v4M16 3v4M10 13l4 4M14 13l-4 4" /></>,
 } as const;
 
 export function StatusIcon({ view }: { view: keyof typeof ICONS }) {

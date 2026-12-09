@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_TICKET_NUMBER } from "@/domain/queue";
 import {
   callNext,
   cancelTicket,
@@ -12,11 +13,11 @@ import {
 
 export const dynamic = "force-dynamic";
 
-const Num = z.number().int().min(1).max(999);
+const Num = z.number().int().min(1).max(MAX_TICKET_NUMBER);
 const Action = z.discriminatedUnion("action", [
   z.object({ action: z.literal("callNext") }),
-  z.object({ action: z.literal("present") }),
-  z.object({ action: z.literal("finish") }),
+  z.object({ action: z.literal("present"), number: Num }),
+  z.object({ action: z.literal("finish"), number: Num }),
   z.object({ action: z.literal("skip"), number: Num }),
   z.object({ action: z.literal("cancel"), number: Num }),
   z.object({ action: z.literal("issue") }),
@@ -34,9 +35,9 @@ export async function POST(req: Request) {
       case "callNext":
         return callNext();
       case "present":
-        return markPresent();
+        return markPresent(a.number);
       case "finish":
-        return finishCurrent();
+        return finishCurrent(a.number);
       case "skip":
         return skipCurrent(a.number);
       case "cancel":
