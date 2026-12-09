@@ -167,6 +167,7 @@ export function reissueSkipped(number: number): Promise<ActionResult> {
     if (old.status !== "SKIPPED") return { ok: false, error: "INVALID_STATE" };
     if (old.reissuedTo) return { ok: false, error: "ALREADY_REISSUED" };
     const t = await createTicket(tx, day, old.id);
+    if (!t) return { ok: false, error: "FULL" };
     await tx.ticketEvent.create({
       data: {
         serviceDate: day,
